@@ -62,3 +62,40 @@ func ParseHeader(buf []byte) (Header, error) {
 		FreelistPages: int(binary.BigEndian.Uint32(buf[freelistOffset:])),
 	}, nil
 }
+
+// Plan describes what an incremental vacuum would reclaim.
+type Plan struct {
+	PageSize      int   `json:"page_size"`
+	PageCount     int   `json:"page_count"`
+	FreelistPages int   `json:"freelist_pages"`
+	Requested     int   `json:"requested_pages"`
+	Reclaimable   int   `json:"reclaimable_pages"`
+	PagesAfter    int   `json:"pages_after"`
+	Passes        int   `json:"passes"`
+	BytesFreed    int64 `json:"bytes_freed"`
+}
+
+// BuildPlan caps the freelist at the page count and sizes the passes.
+func BuildPlan(h Header, requested int) Plan {
+	if requested < 1 {
+		requested = 1
+	}
+	reclaimable := h.FreelistPages
+	if reclaimable > h.PageCount {
+		reclaimable = h.PageCount
+	}
+	passes := 0
+	if reclaimable > 0 {
+		passes = (reclaimable + requested - 1) / requested
+	}
+	return Plan{
+		PageSize:      h.PageSize,
+		PageCount:     h.PageCount,
+		FreelistPages: h.FreelistPages,
+		Requested:     requested,
+		Reclaimable:   reclaimable,
+		PagesAfter:    h.PageCount - reclaimable,
+		Passes:        passes,
+		BytesFreed:    int64(reclaimable) * int64(h.PageSize),
+	}
+}
